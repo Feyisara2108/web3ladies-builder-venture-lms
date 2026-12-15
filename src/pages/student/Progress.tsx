@@ -14,6 +14,7 @@ import {
 } from '@/data/queries'
 import { timeAgo } from '@/lib/format'
 import { cn, getErrorMessage } from '@/lib/utils'
+import { clearDraft, readDraft, useDraft, useWarnOnLeave } from '@/lib/drafts'
 import type { MentorComment, Project, ProgressUpdate, Session } from '@/types'
 
 const inputCls =
@@ -76,8 +77,16 @@ export function StudentProgress() {
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
-  const [showForm, setShowForm] = React.useState(false)
-  const [draft, setDraft] = React.useState(emptyDraft)
+  // A half-written update survives leaving the page; the form reopens with it.
+  const draftKey = `progress-update:${user.id}`
+  const [draft, setDraft] = React.useState(() => readDraft<typeof emptyDraft>(draftKey) ?? emptyDraft)
+  const [showForm, setShowForm] = React.useState(() => readDraft(draftKey) !== null)
+  const hasDraft = Object.values(draft).some((v) => v.trim() !== '')
+  useDraft(draftKey, draft, hasDraft)
+  useWarnOnLeave(hasDraft)
+  React.useEffect(() => {
+    if (!hasDraft) clearDraft(draftKey)
+  }, [hasDraft, draftKey])
   const [submitting, setSubmitting] = React.useState(false)
   const [submitError, setSubmitError] = React.useState<string | null>(null)
 
@@ -139,6 +148,7 @@ export function StudentProgress() {
       })
       setUpdates((prev) => [created, ...prev])
       setDraft(emptyDraft)
+      clearDraft(draftKey)
       setShowForm(false)
     } catch (err) {
       setSubmitError(getErrorMessage(err, 'Failed to post update'))
@@ -243,7 +253,11 @@ export function StudentProgress() {
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                if (hasDraft && !window.confirm('Discard this update?')) return
+                setDraft(emptyDraft)
+                setShowForm(false)
+              }}
               className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
             >
               Cancel
