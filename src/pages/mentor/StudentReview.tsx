@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useTextDraft } from '@/lib/drafts'
+import { ContactMenu } from '@/components/ContactMenu'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -108,7 +110,7 @@ export function MentorStudentReview() {
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
-  const [feedback, setFeedback] = React.useState('')
+  const [feedback, setFeedback, clearFeedback] = useTextDraft(`feedback:${user.id}:student:${studentId ?? ''}`)
   const [submitting, setSubmitting] = React.useState(false)
   const [feedbackError, setFeedbackError] = React.useState<string | null>(null)
 
@@ -167,7 +169,7 @@ export function MentorStudentReview() {
       })
       setComments((prev) => [created, ...prev])
       setMentorNames((prev) => new Map(prev).set(user.id, user.full_name))
-      setFeedback('')
+      clearFeedback()
       showToast('Feedback submitted')
     } catch (err) {
       const message = errorMessage(err, 'Failed to submit feedback')
@@ -245,9 +247,11 @@ export function MentorStudentReview() {
             {student.full_name}
           </InfoRow>
           <InfoRow icon={Mail} label="Email">
-            <a href={`mailto:${student.email}`} className="text-primary hover:underline">
-              {student.email}
-            </a>
+            <ContactMenu email={student.email} name={student.full_name} whatsapp={student.whatsapp_number}>
+              <button type="button" className="break-all text-left text-primary hover:underline">
+                {student.email}
+              </button>
+            </ContactMenu>
           </InfoRow>
           {student.whatsapp_number && (
             <InfoRow icon={MessageSquare} label="WhatsApp">
