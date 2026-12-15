@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { clearDraft, readDraft, useDraft, useWarnOnLeave } from '@/lib/drafts'
 import { Link } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import { BookOpen, Briefcase, ClipboardList, GitBranch, KeyRound, Loader2, Mail, MessageCircle, Save, UserRound } from 'lucide-react'
@@ -84,23 +85,34 @@ function IntakeSection({
   intake: IntakeForm | null
   onSaved: (intake: IntakeForm) => void
 }) {
-  const [editing, setEditing] = React.useState(!intake)
-  const [form, setForm] = React.useState({
-    experience_level: intake?.experience_level ?? ('' as IntakeForm['experience_level'] | ''),
-    motivation: intake?.motivation ?? '',
-    goals: intake?.goals ?? '',
-  })
+  type IntakeDraft = {
+    experience_level: IntakeForm['experience_level'] | ''
+    motivation: string
+    goals: string
+  }
+  const draftKey = `intake:${studentId}`
+  const fromIntake = React.useCallback(
+    (i: IntakeForm | null): IntakeDraft => ({
+      experience_level: i?.experience_level ?? '',
+      motivation: i?.motivation ?? '',
+      goals: i?.goals ?? '',
+    }),
+    [],
+  )
+  const [editing, setEditing] = React.useState(!intake || readDraft(draftKey) !== null)
+  const [form, setForm] = React.useState<IntakeDraft>(() => readDraft<IntakeDraft>(draftKey) ?? fromIntake(intake))
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
+  const dirty = JSON.stringify(form) !== JSON.stringify(fromIntake(intake))
+  useDraft(draftKey, form, dirty)
+  useWarnOnLeave(dirty)
+
   React.useEffect(() => {
-    setEditing(!intake)
-    setForm({
-      experience_level: intake?.experience_level ?? '',
-      motivation: intake?.motivation ?? '',
-      goals: intake?.goals ?? '',
-    })
-  }, [intake])
+    const draft = readDraft<IntakeDraft>(draftKey)
+    setEditing(!intake || draft !== null)
+    setForm(draft ?? fromIntake(intake))
+  }, [intake, draftKey, fromIntake])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -117,6 +129,7 @@ function IntakeSection({
         motivation: form.motivation.trim(),
         goals: form.goals.trim(),
       })
+      clearDraft(draftKey)
       onSaved(saved)
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to save intake form'))
@@ -191,7 +204,11 @@ function IntakeSection({
             {intake && (
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  clearDraft(draftKey)
+                  setForm(fromIntake(intake))
+                  setEditing(false)
+                }}
                 className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
               >
                 Cancel
@@ -214,13 +231,21 @@ function IntakeSection({
 
 export function StudentProfile() {
   const { user, refreshProfile } = useAuth()
-  const [form, setForm] = React.useState({
+  const savedForm = {
     full_name: user.full_name,
     slack_username: user.slack_username ?? '',
     whatsapp_number: user.whatsapp_number ?? '',
     linkedin_url: user.linkedin_url ?? '',
     github_url: user.github_url ?? '',
-  })
+  }
+  const draftKey = `profile:${user.id}`
+  const [form, setForm] = React.useState(() => readDraft<typeof savedForm>(draftKey) ?? savedForm)
+  const dirty = JSON.stringify(form) !== JSON.stringify(savedForm)
+  useDraft(draftKey, form, dirty)
+  useWarnOnLeave(dirty)
+  React.useEffect(() => {
+    if (!dirty) clearDraft(draftKey)
+  }, [dirty, draftKey])
   const [saving, setSaving] = React.useState(false)
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const [saved, setSaved] = React.useState(false)
@@ -272,6 +297,7 @@ export function StudentProfile() {
     setSaveError(null)
     try {
       await updateOwnProfile(user.id, { ...form, full_name: form.full_name.trim() })
+      setForm((f) => ({ ...f, full_name: f.full_name.trim() }))
       await refreshProfile()
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
