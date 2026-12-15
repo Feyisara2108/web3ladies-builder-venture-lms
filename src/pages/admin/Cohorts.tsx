@@ -22,6 +22,9 @@ import { createCohort, listCohorts, listUsers } from '@/data/queries'
 import { formatDate, todayForDateInput } from '@/lib/format'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useAuth } from '@/lib/auth'
+import { useFormDraft } from '@/lib/drafts'
+import { DraftNotice } from '@/components/DraftNotice'
 import type { Cohort, CohortStatus, User } from '@/types'
 import { cohortStatusTone } from './helpers'
 
@@ -48,7 +51,8 @@ export function AdminCohorts() {
 
   // ?new=1 opens the create dialog (dashboard quick action).
   const [open, setOpen] = React.useState(searchParams.has('new'))
-  const [form, setForm] = React.useState(EMPTY_FORM)
+  const { user } = useAuth()
+  const { form, setForm, restored, clear } = useFormDraft(`cohort-new:${user.id}`, EMPTY_FORM, open)
   const [submitting, setSubmitting] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
@@ -92,7 +96,7 @@ export function AdminCohorts() {
         end_date: form.end_date,
       })
       setCohorts((prev) => [created, ...prev])
-      setForm(EMPTY_FORM)
+      clear()
       handleOpenChange(false)
       showToast('Cohort created')
     } catch (err) {
@@ -136,6 +140,7 @@ export function AdminCohorts() {
             <DialogDescription>Set up a new Builder Venture cohort.</DialogDescription>
           </DialogHeader>
           <form className="flex flex-col gap-4" onSubmit={handleCreate}>
+            {restored && <DraftNotice onDiscard={clear} />}
             <div className="flex flex-col gap-2">
               <Label htmlFor="cohort-name">Name</Label>
               <Input
