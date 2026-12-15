@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ContactMenu } from '@/components/ContactMenu'
 import { Link, useParams } from 'react-router-dom'
 import { FolderKanban, Mail, ShieldCheck, UserCog, UserRound, Users } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -151,11 +152,11 @@ export function AdminUserDetail() {
               }
             />
           )}
-          <Button variant="outline" className="rounded-lg" asChild>
-            <a href={`mailto:${user.email}`}>
+          <ContactMenu email={user.email} name={user.full_name} whatsapp={user.whatsapp_number}>
+            <Button variant="outline" className="rounded-lg">
               <Mail className="size-4" /> Send Message
-            </a>
-          </Button>
+            </Button>
+          </ContactMenu>
           {!isSelf && <DeactivateButton user={user} onChanged={setUser} variant="full" />}
         </div>
       </div>
