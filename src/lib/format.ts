@@ -22,15 +22,31 @@ export function formatTime(iso: string) {
   })
 }
 
+/**
+ * Whole calendar days between `iso` and now, in the viewer's time zone:
+ * 0 = today, 1 = yesterday. (Counting 24-hour blocks instead would call
+ * something from last night "today".)
+ */
+export function calendarDaysAgo(iso: string, now: Date = new Date()) {
+  const d = new Date(iso)
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  return Math.round((startOfDay(now) - startOfDay(d)) / (1000 * 60 * 60 * 24))
+}
+
+/** "today, 3:45 PM", "yesterday, 9:12 PM", "3 days ago", then a date. */
 export function timeAgo(iso: string) {
-  const diffMs = Date.now() - new Date(iso).getTime()
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-  if (diffDays <= 0) return 'today'
-  if (diffDays === 1) return 'yesterday'
-  if (diffDays < 7) return `${diffDays}d ago`
-  const diffWeeks = Math.floor(diffDays / 7)
-  if (diffWeeks < 5) return `${diffWeeks}w ago`
-  return `${Math.floor(diffDays / 30)}mo ago`
+  const d = new Date(iso)
+  const now = new Date()
+  const days = calendarDaysAgo(iso, now)
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (days <= 0) return `today, ${time}`
+  if (days === 1) return `yesterday, ${time}`
+  if (days < 7) return `${days} days ago`
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  })
 }
 
 /** A timestamp as a local-time "YYYY-MM-DDTHH:mm" string for <input type="datetime-local">. */
