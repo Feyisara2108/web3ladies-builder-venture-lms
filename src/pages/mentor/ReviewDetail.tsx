@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { useTextDraft } from '@/lib/drafts'
+import { ContactMenu } from '@/components/ContactMenu'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -89,7 +91,7 @@ export function MentorReviewDetail() {
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
-  const [feedback, setFeedback] = React.useState('')
+  const [feedback, setFeedback, clearFeedback] = useTextDraft(`feedback:${user.id}:${reviewId ?? ''}`)
   const [submitting, setSubmitting] = React.useState(false)
   const [feedbackError, setFeedbackError] = React.useState<string | null>(null)
 
@@ -159,7 +161,7 @@ export function MentorReviewDetail() {
       })
       setComments((prev) => [created, ...prev])
       setMentorNames((prev) => new Map(prev).set(user.id, user.full_name))
-      setFeedback('')
+      clearFeedback()
       showToast('Feedback saved — update marked as reviewed')
     } catch (err) {
       const message = errorMessage(err, 'Failed to save feedback')
@@ -233,12 +235,12 @@ export function MentorReviewDetail() {
               View full student profile
             </Link>
           </Button>
-          <Button variant="outline" size="sm" className="w-full" asChild>
-            <a href={`mailto:${student.email}`}>
+          <ContactMenu email={student.email} name={student.full_name} whatsapp={student.whatsapp_number}>
+            <Button variant="outline" size="sm" className="w-full">
               <Mail className="size-3.5" />
-              Email {firstName}
-            </a>
-          </Button>
+              Contact {firstName}
+            </Button>
+          </ContactMenu>
           <p className="text-xs text-muted-foreground">
             An update counts as reviewed once feedback is saved on it.
           </p>

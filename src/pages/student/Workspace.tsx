@@ -23,6 +23,7 @@ import {
 } from '@/data/queries'
 import { stageLabels, stageOrder, timeAgo } from '@/lib/format'
 import { cn, getErrorMessage } from '@/lib/utils'
+import { clearDraft, readDraft, useDraft, useWarnOnLeave } from '@/lib/drafts'
 import type { MentorComment, Project } from '@/types'
 
 const inputCls =
@@ -84,9 +85,14 @@ function formFromProject(p: Project): ProjectForm {
 
 function CreateProjectCard({ onCreated }: { onCreated: (project: Project) => void }) {
   const { user } = useAuth()
-  const [form, setForm] = React.useState({ name: '', problem_statement: '', solution: '' })
+  const draftKey = `new-project:${user.id}`
+  const blank = { name: '', problem_statement: '', solution: '' }
+  const [form, setForm] = React.useState(() => readDraft<typeof blank>(draftKey) ?? blank)
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const dirty = Boolean(form.name || form.problem_statement || form.solution)
+  useDraft(draftKey, form, dirty && !submitting)
+  useWarnOnLeave(dirty && !submitting)
 
   if (!user.cohort_id) {
     return (
@@ -109,6 +115,7 @@ function CreateProjectCard({ onCreated }: { onCreated: (project: Project) => voi
         problem_statement: form.problem_statement || undefined,
         solution: form.solution || undefined,
       })
+      clearDraft(draftKey)
       onCreated(created)
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to create project'))
@@ -173,6 +180,56 @@ export function StudentWorkspace() {
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const [saved, setSaved] = React.useState(false)
 
+  const draftKey = `project:${user.id}`
+  const savedForm = React.useMemo(() => (project ? formFromProject(project) : null), [project])
+  const dirty = savedForm !== null && JSON.stringify(form) !== JSON.stringify(savedForm)
+
+  // Keep a local copy of unsaved text, then auto-save it to the database a
+  // moment after typing stops. Anything still pending is saved on leaving.
+  useDraft(draftKey, form, dirty)
+  useWarnOnLeave(dirty)
+
+  const pending = React.useRef<{ projectId: string; form: ProjectForm } | null>(null)
+  pending.current = dirty && project ? { projectId: project.id, form } : null
+
+  const save = React.useCallback(async () => {
+    const job = pending.current
+    if (!job) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const updated = await updateProjectDetails(job.projectId, job.form)
+      setProject(updated)
+      clearDraft(draftKey)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2000)
+    } catch (err) {
+      setSaveError(getErrorMessage(err, 'Failed to save project'))
+    } finally {
+      setSaving(false)
+    }
+  }, [draftKey])
+
+  React.useEffect(() => {
+    if (!dirty || saving) return
+    const t = setTimeout(save, 1500)
+    return () => clearTimeout(t)
+  }, [form, dirty, saving, save])
+
+  React.useEffect(
+    () => () => {
+      const job = pending.current
+      if (job) {
+        updateProjectDetails(job.projectId, job.form)
+          .then(() => clearDraft(draftKey))
+          .catch(() => {
+            // The local draft is kept and restored next visit.
+          })
+      }
+    },
+    [draftKey],
+  )
+
   React.useEffect(() => {
     let cancelled = false
     getProjectByStudentId(user.id)
@@ -180,7 +237,7 @@ export function StudentWorkspace() {
         if (cancelled) return
         setProject(projectData)
         if (projectData) {
-          setForm(formFromProject(projectData))
+          setForm(readDraft<ProjectForm>(draftKey) ?? formFromProject(projectData))
           const commentData = await listMentorComments({ projectId: projectData.id })
           if (!cancelled) setComments(commentData)
         }
@@ -194,7 +251,7 @@ export function StudentWorkspace() {
     return () => {
       cancelled = true
     }
-  }, [user.id])
+  }, [user.id, draftKey])
 
   if (loading) {
     return (
@@ -233,21 +290,9 @@ export function StudentWorkspace() {
     }
   }
 
-  async function handleSave(e: React.FormEvent) {
+  function handleSave(e: React.FormEvent) {
     e.preventDefault()
-    if (!project) return
-    setSaving(true)
-    setSaveError(null)
-    try {
-      const updated = await updateProjectDetails(project.id, form)
-      setProject(updated)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 2000)
-    } catch (err) {
-      setSaveError(getErrorMessage(err, 'Failed to save project'))
-    } finally {
-      setSaving(false)
-    }
+    void save()
   }
 
   const stageIndex = stageOrder.indexOf(project.current_stage)
@@ -257,16 +302,21 @@ export function StudentWorkspace() {
       <PageHeader
         eyebrow="Builder workspace"
         title="Project"
-        description="Keep your project details current. Your mentor reviews this each week."
+        description="Keep your project details current. Changes save automatically as you type."
         action={
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-            {saved ? 'Saved' : 'Save changes'}
-          </button>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              {saving ? 'Saving…' : dirty ? 'Unsaved changes' : saved ? 'All changes saved' : ''}
+            </span>
+            <button
+              type="submit"
+              disabled={saving || !dirty}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+              {saved && !dirty ? 'Saved' : 'Save now'}
+            </button>
+          </div>
         }
       />
       {saveError && <p className="text-sm text-destructive">{saveError}</p>}

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ContactMenu } from '@/components/ContactMenu'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -300,12 +301,14 @@ export function MentorDashboard() {
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <a
-                      href={`mailto:${student.email}`}
-                      className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
-                    >
-                      Reach out
-                    </a>
+                    <ContactMenu email={student.email} name={student.full_name} whatsapp={student.whatsapp_number}>
+                      <button
+                        type="button"
+                        className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                      >
+                        Reach out
+                      </button>
+                    </ContactMenu>
                     <Link
                       to={`/mentor/students/${student.id}`}
                       className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"

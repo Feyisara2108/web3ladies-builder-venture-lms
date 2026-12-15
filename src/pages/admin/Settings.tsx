@@ -7,6 +7,7 @@ import { getSettings, updateSettings } from '@/data/queries'
 import { stageLabels, stageOrder } from '@/lib/format'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useWarnOnLeave } from '@/lib/drafts'
 import type { ProjectStage, Settings } from '@/types'
 
 type SettingsForm = Omit<Settings, 'id' | 'updated_at'>
@@ -133,9 +134,27 @@ export function AdminSettings() {
     }
   }, [])
 
+  useWarnOnLeave(dirty)
+
   function set<K extends keyof SettingsForm>(field: K, value: SettingsForm[K]) {
     setForm((f) => (f ? { ...f, [field]: value } : f))
     setDirty(true)
+  }
+
+  // Switches and dropdowns save straight away, so nothing is lost by
+  // navigating off the page. Text fields still use "Save Changes".
+  async function saveNow<K extends keyof SettingsForm>(field: K, value: SettingsForm[K]) {
+    const previous = form?.[field]
+    setForm((f) => (f ? { ...f, [field]: value } : f))
+    try {
+      const updated = await updateSettings({ [field]: value } as Partial<SettingsForm>)
+      setForm((f) => (f ? { ...f, [field]: updated[field] } : f))
+      setUpdatedAt(updated.updated_at)
+      showToast('Saved')
+    } catch (err) {
+      setForm((f) => (f && previous !== undefined ? { ...f, [field]: previous } : f))
+      showToast(getErrorMessage(err, 'Failed to save'), 'error')
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -257,7 +276,7 @@ export function AdminSettings() {
                     id="default_stage"
                     className={fieldClass}
                     value={form.default_stage}
-                    onChange={(e) => set('default_stage', e.target.value as ProjectStage)}
+                    onChange={(e) => void saveNow('default_stage', e.target.value as ProjectStage)}
                   >
                     {stageOrder.map((s) => (
                       <option key={s} value={s}>
@@ -271,7 +290,7 @@ export function AdminSettings() {
                 label="Weekly progress update required"
                 description="Students are expected to post a progress update every week."
                 checked={form.progress_update_required}
-                onChange={(v) => set('progress_update_required', v)}
+                onChange={(v) => void saveNow('progress_update_required', v)}
               />
             </div>
           </Section>

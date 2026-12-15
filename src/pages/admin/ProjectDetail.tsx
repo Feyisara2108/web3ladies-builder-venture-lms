@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { ContactMenu } from '@/components/ContactMenu'
 import { Link, useParams } from 'react-router-dom'
 import { ExternalLink, FolderKanban, LineChart, Loader2, Mail, MessageSquareText, Star, UserCog } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
@@ -299,11 +300,11 @@ export function AdminProjectDetail() {
             />
           )}
           {student && (
-            <Button className="rounded-lg px-3" asChild>
-              <a href={`mailto:${student.email}`}>
+            <ContactMenu email={student.email} name={student.full_name} whatsapp={student.whatsapp_number}>
+              <Button className="rounded-lg px-3">
                 <Mail className="size-4" /> Message Student
-              </a>
-            </Button>
+              </Button>
+            </ContactMenu>
           )}
         </div>
       </div>
