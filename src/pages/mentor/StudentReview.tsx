@@ -453,7 +453,14 @@ export function MentorStudentReview() {
                   {fb.length > 0 ? (
                     <div className="mt-3 space-y-2">
                       {fb.map((c) => (
-                        <FeedbackNote key={c.id} comment={c} mentorName={mentorNames.get(c.mentor_id)} />
+                        <FeedbackNote
+                        key={c.id}
+                        comment={c}
+                        mentorName={mentorNames.get(c.mentor_id)}
+                        editable={c.mentor_id === user.id}
+                        onChanged={(u) => setComments((prev) => prev.map((x) => (x.id === u.id ? u : x)))}
+                        onDeleted={(id) => setComments((prev) => prev.filter((x) => x.id !== id))}
+                      />
                       ))}
                     </div>
                   ) : (
@@ -470,7 +477,14 @@ export function MentorStudentReview() {
                 </p>
                 <div className="mt-2 space-y-2">
                   {earlierFeedback.map((c) => (
-                    <FeedbackNote key={c.id} comment={c} mentorName={mentorNames.get(c.mentor_id)} />
+                    <FeedbackNote
+                        key={c.id}
+                        comment={c}
+                        mentorName={mentorNames.get(c.mentor_id)}
+                        editable={c.mentor_id === user.id}
+                        onChanged={(u) => setComments((prev) => prev.map((x) => (x.id === u.id ? u : x)))}
+                        onDeleted={(id) => setComments((prev) => prev.filter((x) => x.id !== id))}
+                      />
                   ))}
                 </div>
               </li>

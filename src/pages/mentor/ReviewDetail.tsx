@@ -49,7 +49,7 @@ import type { MentorComment, Project, ProgressUpdate, Session, User } from '@/ty
 function relativeDays(iso: string) {
   const d = daysSince(iso)
   if (d <= 0) return 'Today'
-  if (d === 1) return '1 day ago'
+  if (d === 1) return 'Yesterday'
   return `${d} days ago`
 }
 
@@ -281,7 +281,14 @@ export function MentorReviewDetail() {
         {feedbackForUpdate.length > 0 && (
           <div className="space-y-2">
             {feedbackForUpdate.map((c) => (
-              <FeedbackNote key={c.id} comment={c} mentorName={mentorNames.get(c.mentor_id)} />
+              <FeedbackNote
+                        key={c.id}
+                        comment={c}
+                        mentorName={mentorNames.get(c.mentor_id)}
+                        editable={c.mentor_id === user.id}
+                        onChanged={(u) => setComments((prev) => prev.map((x) => (x.id === u.id ? u : x)))}
+                        onDeleted={(id) => setComments((prev) => prev.filter((x) => x.id !== id))}
+                      />
             ))}
           </div>
         )}
