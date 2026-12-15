@@ -2,9 +2,11 @@ import * as React from 'react'
 import { Link } from 'react-router-dom'
 import {
   CalendarDays,
+  BookOpen,
   CheckCircle2,
   Circle,
   Clock,
+  ExternalLink,
   FolderKanban,
   LineChart,
   Loader2,
@@ -19,6 +21,7 @@ import {
   getCohort,
   getIntakeForm,
   getProjectByStudentId,
+  getSettings,
   listAttendanceForStudents,
   listMentorComments,
   listProgressUpdatesByStudent,
@@ -33,6 +36,7 @@ import type {
   Project,
   ProgressUpdate,
   Session,
+  Settings,
 } from '@/types'
 
 function formatSessionDate(iso: string) {
@@ -54,6 +58,7 @@ export function StudentDashboard() {
   const [updates, setUpdates] = React.useState<ProgressUpdate[]>([])
   const [comments, setComments] = React.useState<MentorComment[]>([])
   const [intake, setIntake] = React.useState<IntakeForm | null>(null)
+  const [settings, setSettings] = React.useState<Settings | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState<string | null>(null)
 
@@ -67,8 +72,9 @@ export function StudentDashboard() {
       listProgressUpdatesByStudent(user.id),
       listMentorComments({ studentId: user.id }),
       getIntakeForm(user.id),
+      getSettings().catch(() => null),
     ])
-      .then(([cohortData, projectData, sessionData, attendanceData, updateData, commentData, intakeData]) => {
+      .then(([cohortData, projectData, sessionData, attendanceData, updateData, commentData, intakeData, settingsData]) => {
         if (cancelled) return
         setCohort(cohortData)
         setProject(projectData)
@@ -77,6 +83,7 @@ export function StudentDashboard() {
         setUpdates(updateData)
         setComments(commentData)
         setIntake(intakeData)
+        setSettings(settingsData)
       })
       .catch((err) => {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Failed to load dashboard')
@@ -124,6 +131,18 @@ export function StudentDashboard() {
   const recentComments = comments.slice(0, 3)
   const firstName = user.full_name.split(' ')[0] || user.full_name
 
+  const lastUpdateAt = updates[0] ? new Date(updates[0].created_at).getTime() : null
+  const weeklyUpdateDue =
+    !!settings?.progress_update_required &&
+    !!project &&
+    (lastUpdateAt === null || now - lastUpdateAt >= 7 * 24 * 60 * 60 * 1000)
+
+  // Cohort links win; the programme-wide links from admin Settings are the fallback.
+  const communityLinks = [
+    { label: 'Discord community', href: cohort?.discord_invite_url || settings?.discord_invite_url },
+    { label: 'Curriculum (Notion)', href: cohort?.notion_url || settings?.notion_url },
+  ].filter((l): l is { label: string; href: string } => !!l.href)
+
   const steps = [
     { done: !!intake, label: 'Fill in your intake form', to: '/profile' },
     { done: !!project, label: 'Start your project', to: '/workspace' },
@@ -138,6 +157,43 @@ export function StudentDashboard() {
         description="Here's what's happening in your cohort today."
         action={cohort && <HeaderChip label="Cohort ends" value={formatDate(cohort.end_date)} />}
       />
+
+      {weeklyUpdateDue && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-accent px-5 py-4">
+          <div>
+            <p className="text-sm font-semibold text-accent-foreground">Your weekly progress update is due</p>
+            <p className="text-xs text-muted-foreground">
+              {lastUpdateAt === null
+                ? "You haven't posted an update yet. Share what you've worked on this week."
+                : `Your last update was ${timeAgo(updates[0].created_at)}. Share what you've worked on this week.`}
+            </p>
+          </div>
+          <Link
+            to="/progress"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Post update
+          </Link>
+        </div>
+      )}
+
+      {communityLinks.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {communityLinks.map((l) => (
+            <a
+              key={l.label}
+              href={l.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              <BookOpen className="size-3.5" />
+              {l.label}
+              <ExternalLink className="size-3" />
+            </a>
+          ))}
+        </div>
+      )}
 
       {steps.some((s) => !s.done) && (
         <Panel>
