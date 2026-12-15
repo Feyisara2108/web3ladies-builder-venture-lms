@@ -2,6 +2,7 @@ import * as React from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { Role, User } from '@/types'
 import { supabase } from '@/lib/supabaseClient'
+import { clearAllDrafts } from '@/lib/drafts'
 
 interface AuthState {
   session: Session | null
@@ -102,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile])
 
   const signOut = React.useCallback(async () => {
+    clearAllDrafts()
     await supabase.auth.signOut()
   }, [])
 
