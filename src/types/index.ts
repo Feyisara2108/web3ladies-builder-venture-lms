@@ -109,6 +109,7 @@ export interface ProgressUpdate {
   links: string[]
   related_session_id?: string
   created_at: string
+  updated_at?: string | null
 }
 
 export interface Settings {
@@ -151,4 +152,5 @@ export interface MentorComment {
   rating?: 1 | 2 | 3 | 4 | 5
   progress_update_id?: string
   created_at: string
+  updated_at?: string | null
 }
