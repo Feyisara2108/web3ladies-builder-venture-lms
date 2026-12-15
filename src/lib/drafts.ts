@@ -84,3 +84,38 @@ export function useTextDraft(key: string) {
   }, [key])
   return [value, setValue, clear] as const
 }
+
+/**
+ * Form state for a dialog or page that survives closing it, leaving the
+ * page, or reloading. `base` is what the form shows with no draft (blank
+ * for "create", the saved record for "edit"). While `active` (the dialog is
+ * open), changes are written to a draft; call `clear()` after saving.
+ */
+export function useFormDraft<T>(key: string, base: T, active = true) {
+  const baseJson = JSON.stringify(base)
+  const [form, setForm] = React.useState<T>(() => readDraft<T>(key) ?? base)
+  const [restored, setRestored] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!active) return
+    const draft = readDraft<T>(key)
+    setForm(draft ?? (JSON.parse(baseJson) as T))
+    setRestored(draft !== null)
+  }, [key, baseJson, active])
+
+  const dirty = JSON.stringify(form) !== baseJson
+  React.useEffect(() => {
+    if (!active) return
+    if (dirty) writeDraft(key, form)
+    else clearDraft(key)
+  }, [key, form, dirty, active])
+  useWarnOnLeave(active && dirty)
+
+  const clear = React.useCallback(() => {
+    clearDraft(key)
+    setForm(JSON.parse(baseJson) as T)
+    setRestored(false)
+  }, [key, baseJson])
+
+  return { form, setForm, dirty, restored, clear }
+}
