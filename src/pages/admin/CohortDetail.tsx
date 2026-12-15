@@ -65,6 +65,8 @@ import {
 import { formatDate, stageLabels, todayForDateInput } from '@/lib/format'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useFormDraft } from '@/lib/drafts'
+import { DraftNotice } from '@/components/DraftNotice'
 import type {
   AttendanceRecord,
   Cohort,
@@ -81,15 +83,20 @@ import { SessionDialog } from './SessionDialog'
 function EditCohortDialog({ cohort, onSaved }: { cohort: Cohort; onSaved: (c: Cohort) => void }) {
   const { showToast } = useToast()
   const [open, setOpen] = React.useState(false)
-  const [form, setForm] = React.useState({
-    name: cohort.name,
-    programme: cohort.programme ?? '',
-    start_date: cohort.start_date,
-    end_date: cohort.end_date,
-    status: cohort.status,
-    discord_invite_url: cohort.discord_invite_url ?? '',
-    notion_url: cohort.notion_url ?? '',
-  })
+  const { user } = useAuth()
+  const base = React.useMemo(
+    () => ({
+      name: cohort.name,
+      programme: cohort.programme ?? '',
+      start_date: cohort.start_date,
+      end_date: cohort.end_date,
+      status: cohort.status,
+      discord_invite_url: cohort.discord_invite_url ?? '',
+      notion_url: cohort.notion_url ?? '',
+    }),
+    [cohort],
+  )
+  const { form, setForm, restored, clear } = useFormDraft(`cohort-edit:${user.id}:${cohort.id}`, base, open)
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -99,19 +106,8 @@ function EditCohortDialog({ cohort, onSaved }: { cohort: Cohort; onSaved: (c: Co
   const minStart = cohort.start_date < todayForDateInput() ? cohort.start_date : todayForDateInput()
 
   React.useEffect(() => {
-    if (open) {
-      setForm({
-        name: cohort.name,
-        programme: cohort.programme ?? '',
-        start_date: cohort.start_date,
-        end_date: cohort.end_date,
-        status: cohort.status,
-        discord_invite_url: cohort.discord_invite_url ?? '',
-        notion_url: cohort.notion_url ?? '',
-      })
-      setError(null)
-    }
-  }, [open, cohort])
+    if (open) setError(null)
+  }, [open])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -127,6 +123,7 @@ function EditCohortDialog({ cohort, onSaved }: { cohort: Cohort; onSaved: (c: Co
         discord_invite_url: form.discord_invite_url || null,
         notion_url: form.notion_url || null,
       })
+      clear()
       onSaved(updated)
       setOpen(false)
       showToast('Cohort updated')
@@ -150,6 +147,7 @@ function EditCohortDialog({ cohort, onSaved }: { cohort: Cohort; onSaved: (c: Co
           <DialogDescription>Update details for {cohort.name}.</DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          {restored && <DraftNotice onDiscard={clear} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-name">Name</Label>
             <Input

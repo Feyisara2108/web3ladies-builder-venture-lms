@@ -24,6 +24,9 @@ import { createSessionAdmin, updateSessionAdmin } from '@/data/queries-admin'
 import { nowForDateTimeInput, stageLabels, toDateTimeInput } from '@/lib/format'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useAuth } from '@/lib/auth'
+import { useFormDraft } from '@/lib/drafts'
+import { DraftNotice } from '@/components/DraftNotice'
 import type { Cohort, ProjectStage, Session, SessionStatus, User } from '@/types'
 
 type SessionForm = {
@@ -113,9 +116,17 @@ export function SessionDialog({
 
   const defaultCohort = fixedCohortId ?? cohorts[0]?.id ?? ''
   const defaultFacilitator = facilitators[0]?.id ?? ''
-  const [form, setForm] = React.useState<SessionForm>(() =>
-    session ? formFromSession(session) : emptyForm(defaultCohort, defaultFacilitator),
+  const { user } = useAuth()
+  // What you type is kept if the dialog closes or you leave the page, and
+  // comes back next time you open it, until the session is saved.
+  const base = React.useMemo(
+    () => (session ? formFromSession(session) : emptyForm(defaultCohort, defaultFacilitator)),
+    [session, defaultCohort, defaultFacilitator],
   )
+  const draftKey = session
+    ? `session-edit:${user.id}:${session.id}`
+    : `session-new:${user.id}:${fixedCohortId ?? 'any'}`
+  const { form, setForm, restored, clear } = useFormDraft<SessionForm>(draftKey, base, open)
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -129,11 +140,8 @@ export function SessionDialog({
       : nowForDateTimeInput()
 
   React.useEffect(() => {
-    if (open) {
-      setForm(session ? formFromSession(session) : emptyForm(defaultCohort, defaultFacilitator))
-      setError(null)
-    }
-  }, [open, session, defaultCohort, defaultFacilitator])
+    if (open) setError(null)
+  }, [open])
 
   function set<K extends keyof SessionForm>(key: K, value: SessionForm[K]) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -166,6 +174,7 @@ export function SessionDialog({
       const saved = isEdit
         ? await updateSessionAdmin(session.id, { ...payload, status: form.status })
         : await createSessionAdmin(payload)
+      clear()
       onSaved(saved)
       setOpen(false)
       showToast(isEdit ? 'Session updated' : 'Session created')
@@ -187,6 +196,7 @@ export function SessionDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          {restored && <DraftNotice onDiscard={clear} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor="session-title">Title</Label>
             <Input id="session-title" value={form.title} onChange={(e) => set('title', e.target.value)} />

@@ -31,8 +31,14 @@ import { listAllProgressUpdates } from '@/data/queries-admin'
 import { formatDate, stageLabels, stageOrder } from '@/lib/format'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useAuth } from '@/lib/auth'
+import { useFormDraft } from '@/lib/drafts'
+import { DraftNotice } from '@/components/DraftNotice'
+
 import type { Cohort, MentorAssignment, Project, User } from '@/types'
 import { latestUpdateByProject, projectHealth, projectHealthTone, stageTone } from './helpers'
+
+const EMPTY_PROJECT = { student_id: '', name: '', problem_statement: '', solution: '' }
 
 function CreateProjectDialog({
   users,
@@ -45,7 +51,8 @@ function CreateProjectDialog({
 }) {
   const { showToast } = useToast()
   const [open, setOpen] = React.useState(false)
-  const [form, setForm] = React.useState({ student_id: '', name: '', problem_statement: '', solution: '' })
+  const { user } = useAuth()
+  const { form, setForm, restored, clear } = useFormDraft(`project-new:${user.id}`, EMPTY_PROJECT, open)
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -68,7 +75,7 @@ function CreateProjectDialog({
         solution: form.solution || undefined,
       })
       onCreated(created)
-      setForm({ student_id: '', name: '', problem_statement: '', solution: '' })
+      clear()
       setOpen(false)
       showToast('Project created')
     } catch (err) {
@@ -93,6 +100,7 @@ function CreateProjectDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={handleCreate}>
+          {restored && <DraftNotice onDiscard={clear} />}
           <div className="flex flex-col gap-2">
             <Label>Student</Label>
             {studentsWithoutProject.length === 0 ? (

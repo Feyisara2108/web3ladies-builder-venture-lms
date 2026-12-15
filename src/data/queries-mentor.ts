@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient'
 import { listMentorAssignments } from '@/data/queries'
+import { calendarDaysAgo } from '@/lib/format'
 import type {
   AttendanceRecord,
   MentorComment,
@@ -82,8 +83,6 @@ export async function listCohortNames(): Promise<Map<string, string>> {
 // Derived data (pure helpers shared by the mentor pages)
 // ============================================================
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 /** A pending update older than this many days counts as overdue. */
 export const REVIEW_OVERDUE_DAYS = 3
 /** No progress update for this many days → needs attention. */
@@ -91,8 +90,9 @@ export const STALE_UPDATE_DAYS = 7
 /** No progress update for this many days → at risk. */
 export const AT_RISK_UPDATE_DAYS = 14
 
+/** Calendar days since `iso` (0 = today, 1 = yesterday). */
 export function daysSince(iso: string) {
-  return Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS)
+  return calendarDaysAgo(iso)
 }
 
 /** A readable message from anything thrown (Supabase errors aren't always `Error`s). */
@@ -265,7 +265,7 @@ export const attentionReasonMeta: Record<
 export function lastUpdateLabel(days: number | null) {
   if (days === null) return 'No updates'
   if (days <= 0) return 'Today'
-  if (days === 1) return '1 day ago'
+  if (days === 1) return 'Yesterday'
   if (days < 14) return `${days} days ago`
   const weeks = Math.floor(days / 7)
   return `${weeks} week${weeks === 1 ? '' : 's'} ago`

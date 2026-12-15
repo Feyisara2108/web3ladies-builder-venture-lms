@@ -22,6 +22,9 @@ import {
 import { inviteUser, setUserActive, updateUser } from '@/data/queries'
 import { getErrorMessage } from '@/lib/utils'
 import { useToast } from '@/lib/toast'
+import { useAuth } from '@/lib/auth'
+import { useFormDraft } from '@/lib/drafts'
+import { DraftNotice } from '@/components/DraftNotice'
 import type { Cohort, Role, User } from '@/types'
 
 function CohortSelect({
@@ -231,21 +234,23 @@ export function InviteUserDialog({
   onInvited: () => void | Promise<void>
 }) {
   const { showToast } = useToast()
-  const [form, setForm] = React.useState<{ full_name: string; email: string; role: Role; cohort_id: string }>({
-    full_name: '',
-    email: '',
-    role: initialRole,
-    cohort_id: '',
-  })
+  const { user } = useAuth()
+  const base = React.useMemo(
+    () => ({ full_name: '', email: '', role: initialRole, cohort_id: cohorts[0]?.id ?? '' }),
+    [initialRole, cohorts],
+  )
+  const { form, setForm, restored, clear } = useFormDraft<{
+    full_name: string
+    email: string
+    role: Role
+    cohort_id: string
+  }>(`invite:${user.id}`, base, open)
   const [submitting, setSubmitting] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
-    if (open) {
-      setForm({ full_name: '', email: '', role: initialRole, cohort_id: cohorts[0]?.id ?? '' })
-      setError(null)
-    }
-  }, [open, initialRole, cohorts])
+    if (open) setError(null)
+  }, [open])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -259,6 +264,7 @@ export function InviteUserDialog({
         role: form.role,
         cohort_id: form.role === 'admin' ? null : form.cohort_id || null,
       })
+      clear()
       await onInvited()
       onOpenChange(false)
       showToast(`Invite sent to ${form.email}`)
@@ -277,6 +283,7 @@ export function InviteUserDialog({
           <DialogDescription>They'll receive an email invite to set up their account.</DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          {restored && <DraftNotice onDiscard={clear} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor="invite-name">Full name</Label>
             <Input

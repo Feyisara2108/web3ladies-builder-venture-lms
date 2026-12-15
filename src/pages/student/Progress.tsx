@@ -1,16 +1,18 @@
 import * as React from 'react'
 import { Link } from 'react-router-dom'
-import { LineChart, Link as LinkIcon, Loader2, MessageSquareText, Plus, Send } from 'lucide-react'
+import { LineChart, Link as LinkIcon, Loader2, MessageSquareText, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { PageHeader } from '@/components/PageHeader'
 import { EmptyState, Panel, PanelHeader } from '@/components/Panel'
 import {
   createProgressUpdate,
+  deleteProgressUpdate,
   getProjectByStudentId,
   getUserNames,
   listMentorComments,
   listProgressUpdatesByStudent,
   listSessions,
+  updateProgressUpdate,
 } from '@/data/queries'
 import { timeAgo } from '@/lib/format'
 import { cn, getErrorMessage } from '@/lib/utils'
@@ -20,7 +22,28 @@ import type { MentorComment, Project, ProgressUpdate, Session } from '@/types'
 const inputCls =
   'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60'
 
-const emptyDraft = { worked_on: '', learned: '', blockers: '', next_steps: '', links: '', related_session_id: '' }
+const emptyDraft = {
+  worked_on: '',
+  learned: '',
+  blockers: '',
+  next_steps: '',
+  links: '',
+  related_session_id: '',
+  /** Set when editing an existing update instead of posting a new one. */
+  editing_id: '',
+}
+
+function draftFromUpdate(u: ProgressUpdate): typeof emptyDraft {
+  return {
+    worked_on: u.summary,
+    learned: u.learned ?? '',
+    blockers: u.blockers ?? '',
+    next_steps: u.next_steps ?? '',
+    links: (u.links ?? []).join(', '),
+    related_session_id: u.related_session_id ?? '',
+    editing_id: u.id,
+  }
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -79,9 +102,9 @@ export function StudentProgress() {
 
   // A half-written update survives leaving the page; the form reopens with it.
   const draftKey = `progress-update:${user.id}`
-  const [draft, setDraft] = React.useState(() => readDraft<typeof emptyDraft>(draftKey) ?? emptyDraft)
+  const [draft, setDraft] = React.useState(() => ({ ...emptyDraft, ...readDraft<typeof emptyDraft>(draftKey) }))
   const [showForm, setShowForm] = React.useState(() => readDraft(draftKey) !== null)
-  const hasDraft = Object.values(draft).some((v) => v.trim() !== '')
+  const hasDraft = Object.values(draft).some((v) => (v ?? '').trim() !== '')
   useDraft(draftKey, draft, hasDraft)
   useWarnOnLeave(hasDraft)
   React.useEffect(() => {
@@ -132,28 +155,66 @@ export function StudentProgress() {
     if (!draft.worked_on.trim() || !project) return
     setSubmitting(true)
     setSubmitError(null)
+    const links = draft.links
+      .split(',')
+      .map((l) => l.trim())
+      .filter(Boolean)
     try {
-      const created = await createProgressUpdate({
-        project_id: project.id,
-        student_id: user.id,
-        summary: draft.worked_on.trim(),
-        learned: draft.learned.trim() || undefined,
-        blockers: draft.blockers.trim() || undefined,
-        next_steps: draft.next_steps.trim() || undefined,
-        links: draft.links
-          .split(',')
-          .map((l) => l.trim())
-          .filter(Boolean),
-        related_session_id: draft.related_session_id || undefined,
-      })
-      setUpdates((prev) => [created, ...prev])
+      if (draft.editing_id) {
+        const updated = await updateProgressUpdate(draft.editing_id, {
+          summary: draft.worked_on.trim(),
+          learned: draft.learned.trim() || null,
+          blockers: draft.blockers.trim() || null,
+          next_steps: draft.next_steps.trim() || null,
+          links,
+          related_session_id: draft.related_session_id || null,
+        })
+        setUpdates((prev) => prev.map((u) => (u.id === updated.id ? updated : u)))
+      } else {
+        const created = await createProgressUpdate({
+          project_id: project.id,
+          student_id: user.id,
+          summary: draft.worked_on.trim(),
+          learned: draft.learned.trim() || undefined,
+          blockers: draft.blockers.trim() || undefined,
+          next_steps: draft.next_steps.trim() || undefined,
+          links,
+          related_session_id: draft.related_session_id || undefined,
+        })
+        setUpdates((prev) => [created, ...prev])
+      }
       setDraft(emptyDraft)
       clearDraft(draftKey)
       setShowForm(false)
     } catch (err) {
-      setSubmitError(getErrorMessage(err, 'Failed to post update'))
+      setSubmitError(getErrorMessage(err, 'Failed to save update'))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  function startEdit(u: ProgressUpdate) {
+    if (hasDraft && draft.editing_id !== u.id && !window.confirm('Replace the update you are writing?')) return
+    setDraft(draftFromUpdate(u))
+    setSubmitError(null)
+    setShowForm(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function handleDelete(u: ProgressUpdate) {
+    if (!window.confirm('Delete this update? Any mentor feedback on it is kept as general feedback.')) return
+    try {
+      await deleteProgressUpdate(u.id)
+      setUpdates((prev) => prev.filter((x) => x.id !== u.id))
+      setComments((prev) =>
+        prev.map((c) => (c.progress_update_id === u.id ? { ...c, progress_update_id: undefined } : c)),
+      )
+      if (draft.editing_id === u.id) {
+        setDraft(emptyDraft)
+        setShowForm(false)
+      }
+    } catch (err) {
+      window.alert(getErrorMessage(err, 'Failed to delete update'))
     }
   }
 
@@ -214,7 +275,9 @@ export function StudentProgress() {
 
       {showForm && project && (
         <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
-          <h2 className="text-sm font-semibold">Share what you've been up to</h2>
+          <h2 className="text-sm font-semibold">
+            {draft.editing_id ? 'Edit your update' : "Share what you've been up to"}
+          </h2>
           <Field label="What did you work on?">
             <textarea required rows={3} className={inputCls} value={draft.worked_on} onChange={set('worked_on')} />
           </Field>
@@ -267,7 +330,8 @@ export function StudentProgress() {
               disabled={submitting}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {submitting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Post update
+              {submitting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{' '}
+              {draft.editing_id ? 'Save changes' : 'Post update'}
             </button>
           </div>
         </form>
@@ -301,8 +365,27 @@ export function StudentProgress() {
                 </div>
                 <div className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{timeAgo(u.created_at)}</span>
-                    {related && <span className="truncate rounded-full bg-muted px-2 py-0.5">{related}</span>}
+                    <span>
+                      {timeAgo(u.created_at)}
+                      {u.updated_at && ' (edited)'}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {related && <span className="truncate rounded-full bg-muted px-2 py-0.5">{related}</span>}
+                      <button
+                        type="button"
+                        onClick={() => startEdit(u)}
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <Pencil className="size-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(u)}
+                        className="inline-flex items-center gap-1 font-medium text-destructive hover:underline"
+                      >
+                        <Trash2 className="size-3" /> Delete
+                      </button>
+                    </div>
                   </div>
                   <Block label="Worked on">{u.summary}</Block>
                   {u.learned && <Block label="Learned / discovered">{u.learned}</Block>}

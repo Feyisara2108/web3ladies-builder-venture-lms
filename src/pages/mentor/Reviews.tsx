@@ -28,7 +28,7 @@ type FilterKey = 'all' | 'assigned' | ReviewStatus
 function relativeDays(iso: string) {
   const d = daysSince(iso)
   if (d <= 0) return 'Today'
-  if (d === 1) return '1 day ago'
+  if (d === 1) return 'Yesterday'
   return `${d} days ago`
 }
 

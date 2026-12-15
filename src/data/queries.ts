@@ -475,6 +475,33 @@ export async function createProgressUpdate(input: {
   return data
 }
 
+export async function updateProgressUpdate(
+  id: string,
+  input: {
+    summary: string
+    blockers: string | null
+    learned: string | null
+    next_steps: string | null
+    links: string[]
+    related_session_id: string | null
+  },
+): Promise<ProgressUpdate> {
+  const { data, error } = await supabase
+    .from('progress_updates')
+    .update(input)
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteProgressUpdate(id: string): Promise<void> {
+  const { data, error } = await supabase.from('progress_updates').delete().eq('id', id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error("This update couldn't be deleted.")
+}
+
 export async function listMentorComments(filter?: {
   mentorId?: string
   studentId?: string
@@ -500,6 +527,23 @@ export async function createMentorComment(input: {
   const { data, error } = await supabase.from('mentor_comments').insert(input).select().single()
   if (error) throw error
   return data
+}
+
+export async function updateMentorComment(id: string, comment: string): Promise<MentorComment> {
+  const { data, error } = await supabase
+    .from('mentor_comments')
+    .update({ comment })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteMentorComment(id: string): Promise<void> {
+  const { data, error } = await supabase.from('mentor_comments').delete().eq('id', id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error("This feedback couldn't be deleted.")
 }
 
 export async function listAttendanceForStudents(studentIds: string[]): Promise<AttendanceRecord[]> {
